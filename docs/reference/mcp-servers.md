@@ -224,8 +224,10 @@ Then run `/mcp`, pick the server, and choose Authenticate.
 
 ## victorialogs and victoriametrics
 
-Through Teleport, with no token to store. Sign in first, and again when the
-login expires. `tsh mcp ls` shows the server names.
+Through Teleport, with no token to store. Install
+[tsh](https://goteleport.com/docs/connect-your-client/teleport-clients/tsh/).
+Sign in first, and again when the login expires. `tsh mcp ls` shows the server
+names.
 
 ```bash
 tsh login --proxy=<teleport host>
@@ -343,6 +345,10 @@ omp does not read `.claude.json`. Put your servers in
   ```
 - **datadog and linear:** run `/mcp reauth datadog` and `/mcp reauth linear` to
   sign in.
+- **victorialogs and victoriametrics:** run `tsh login` first, as in
+  [victorialogs and victoriametrics](#victorialogs-and-victoriametrics). When
+  the login expires, run it again, then `/mcp reconnect victorialogs` and
+  `/mcp reconnect victoriametrics`.
 - **grafana, terrakube and github:** put `GRAFANA_TOKEN`, `TERRAKUBE_PAT_TOKEN`
   and `GITHUB_TOKEN` in `~/.omp/agent/.env` and run `chmod 600` on it. The file
   holds them in plain text, so add them with an editor, not with `echo`, to
