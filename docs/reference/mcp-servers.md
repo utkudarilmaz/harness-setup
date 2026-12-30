@@ -14,10 +14,23 @@ In Claude Code, use `claude mcp add`. It stores user-scoped servers in
 To add a server to a custom home, set `CLAUDE_CONFIG_DIR` on the command, for
 example `CLAUDE_CONFIG_DIR=~/.claude-personal claude mcp add ...`.
 
+These are the servers in use. Go through the list on a new machine. This repo is
+public: keep private addresses and tokens out of it.
+
 | Server | Runs with | Needs |
 |--------|-----------|-------|
 | `terraform` | `docker run -i --rm hashicorp/terraform-mcp-server` | Docker, `TFE_TOKEN` |
 | `stripe` | remote HTTP, `https://mcp.stripe.com` | a Stripe account, signs in with OAuth |
+| `grafana` | `mcp-grafana` | `GRAFANA_URL`, a service account token |
+| `datadog` | remote HTTP, `https://mcp.datadoghq.com/v1/mcp` | a Datadog account, signs in with OAuth |
+| `linear` | remote HTTP, `https://mcp.linear.app/mcp` | a Linear account, signs in with OAuth |
+| `victorialogs` | `tsh mcp connect`, or `mcp-victorialogs` | a Teleport login, or `VL_INSTANCE_ENTRYPOINT` |
+| `victoriametrics` | `tsh mcp connect` | a Teleport login |
+| `terrakube` | `node`, npm package `@terrakube/mcp-server` | `TERRAKUBE_API_URL`, `TERRAKUBE_PAT_TOKEN` |
+| `github` | remote HTTP, `https://api.githubcopilot.com/mcp` | a GitHub token in the `Authorization` header |
+
+The `bellek` and `context7` plugins bring their own servers, so do not add
+those by hand.
 
 ## terraform
 
@@ -184,6 +197,82 @@ The server can create, change, and refund live objects. Pick a sandbox or test
 mode account when you sign in, and switch to a live account only when you need
 it.
 
+## grafana
+
+1. Install [mcp-grafana](https://github.com/grafana/mcp-grafana). On macOS:
+   `brew install mcp-grafana`.
+2. Create a service account token in Grafana and export it as
+   `GRAFANA_SERVICE_ACCOUNT_TOKEN`, in a private file as in
+   [terraform](#terraform). Give the service account the Viewer role unless
+   you need more.
+3. Add the server:
+   ```bash
+   claude mcp add --scope user grafana -e GRAFANA_URL=https://<grafana host> -- mcp-grafana
+   ```
+
+## datadog and linear
+
+The Datadog address is for the US1 site.
+[Other sites](https://docs.datadoghq.com/mcp_server/setup.md) have their own.
+
+```bash
+claude mcp add --scope user --transport http datadog https://mcp.datadoghq.com/v1/mcp
+claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp
+```
+
+Then run `/mcp`, pick the server, and choose Authenticate.
+
+## victorialogs and victoriametrics
+
+Through Teleport, with no token to store. Install
+[tsh](https://goteleport.com/docs/connect-your-client/teleport-clients/tsh/).
+Sign in first, and again when the login expires. `tsh mcp ls` shows the server
+names.
+
+```bash
+tsh login --proxy=<teleport host>
+claude mcp add --scope user victorialogs -- tsh mcp connect victorialogs-mcp --auto-reconnect
+claude mcp add --scope user victoriametrics -- tsh mcp connect victoriametrics-mcp --auto-reconnect
+```
+
+Without Teleport, install
+[mcp-victorialogs](https://github.com/VictoriaMetrics/mcp-victorialogs) and
+point it at the server. If VictoriaLogs is only reachable inside Kubernetes,
+start a `kubectl port-forward` to it first.
+
+```bash
+claude mcp add --scope user victorialogs -e VL_INSTANCE_ENTRYPOINT=http://<victorialogs host>:9428 -- mcp-victorialogs
+```
+
+## terrakube
+
+The server can create and edit workspaces, variables, modules and
+organizations, so use a token with only the access you need.
+
+1. Install it: `npm install -g @terrakube/mcp-server`.
+2. Export a Terrakube personal access token as `TERRAKUBE_PAT_TOKEN`, in a
+   private file as in [terraform](#terraform).
+3. Add the server:
+   ```bash
+   claude mcp add --scope user terrakube -e TERRAKUBE_API_URL=https://<terrakube api host>/api/v1 -- \
+     node "$(npm root -g)/@terrakube/mcp-server/dist/index.js"
+   ```
+
+## github
+
+GitHub's [remote server](https://github.com/github/github-mcp-server). Use a
+token with only the access you need, and export it as `GITHUB_TOKEN`, in a
+private file as in [terraform](#terraform).
+
+Keep the single quotes. They store the text `${GITHUB_TOKEN}` in
+`.claude.json`, and Claude Code fills it in when it starts. Double quotes
+would store the token itself in plain text:
+
+```bash
+claude mcp add --scope user --transport http github https://api.githubcopilot.com/mcp \
+  --header 'Authorization: Bearer ${GITHUB_TOKEN}'
+```
+
 ## omp
 
 omp does not read `.claude.json`. Put your servers in
@@ -200,6 +289,46 @@ omp does not read `.claude.json`. Put your servers in
     "stripe": {
       "type": "http",
       "url": "https://mcp.stripe.com"
+    },
+    "grafana": {
+      "type": "stdio",
+      "command": "mcp-grafana",
+      "env": {
+        "GRAFANA_URL": "https://<grafana host>",
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_TOKEN}"
+      }
+    },
+    "datadog": {
+      "type": "http",
+      "url": "https://mcp.datadoghq.com/v1/mcp"
+    },
+    "linear": {
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp"
+    },
+    "victorialogs": {
+      "type": "stdio",
+      "command": "tsh",
+      "args": ["mcp", "connect", "victorialogs-mcp", "--auto-reconnect"]
+    },
+    "victoriametrics": {
+      "type": "stdio",
+      "command": "tsh",
+      "args": ["mcp", "connect", "victoriametrics-mcp", "--auto-reconnect"]
+    },
+    "terrakube": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["<npm root -g>/@terrakube/mcp-server/dist/index.js"],
+      "env": {
+        "TERRAKUBE_API_URL": "https://<terrakube api host>/api/v1",
+        "TERRAKUBE_PAT_TOKEN": "${TERRAKUBE_PAT_TOKEN}"
+      }
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp",
+      "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" }
     }
   }
 }
@@ -214,5 +343,15 @@ omp does not read `.claude.json`. Put your servers in
   omp plugin marketplace add anthropics/claude-plugins-official
   omp plugin install stripe@claude-plugins-official
   ```
+- **datadog and linear:** run `/mcp reauth datadog` and `/mcp reauth linear` to
+  sign in.
+- **victorialogs and victoriametrics:** run `tsh login` first, as in
+  [victorialogs and victoriametrics](#victorialogs-and-victoriametrics). When
+  the login expires, run it again, then `/mcp reconnect victorialogs` and
+  `/mcp reconnect victoriametrics`.
+- **grafana, terrakube and github:** put `GRAFANA_TOKEN`, `TERRAKUBE_PAT_TOKEN`
+  and `GITHUB_TOKEN` in `~/.omp/agent/.env` and run `chmod 600` on it. The file
+  holds them in plain text, so add them with an editor, not with `echo`, to
+  keep them out of shell history. omp fills in the `${...}` values from there.
 
 Run `/mcp list` to check the connections.

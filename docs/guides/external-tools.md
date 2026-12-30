@@ -10,6 +10,7 @@ installs. Set up the ones you use on each machine with the steps below.
 | gopls-lsp plugin | `gopls` | `command -v gopls` |
 | claudish-to-english plugin | a local model server | `/claudish` in Claude Code |
 | terraform MCP server | Docker | see [MCP Servers](../reference/mcp-servers.md) |
+| grafana, victorialogs, victoriametrics and terrakube MCP servers | `mcp-grafana`, `tsh`, Node.js | see [MCP Servers](../reference/mcp-servers.md) |
 | stripe plugin | Stripe CLI | `command -v stripe` |
 | bellek plugin | `bellek` | `bellek doctor` |
 | google-maps-scraper skill | Node.js (`npx`) | `ls ~/.claude/skills` |
